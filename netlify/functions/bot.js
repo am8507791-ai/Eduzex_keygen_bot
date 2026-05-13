@@ -1,99 +1,108 @@
-const { initializeApp } = require('firebase/app');
-const { getFirestore, doc, setDoc, serverTimestamp } = require('firebase/firestore');
+// netlify/functions/telegramBot.js
 
-// Tumhara Firebase Config
-const firebaseConfig = {
-  apiKey: "AIzaSyCx8rxlKOlnlUSX2P7Pnwar1ywIOCzu5xs",
-  authDomain: "keyverify-96468.firebaseapp.com",
-  projectId: "keyverify-96468",
-  storageBucket: "keyverify-96468.firebasestorage.app",
-  messagingSenderId: "855518023940",
-  appId: "1:855518023940:web:cfefcd34937f37a391c051"
-};
+const TELEGRAM_BOT_TOKEN = '8955061385:AAEIjVU00pOrVPA9qlbCy50Fcg4qUXhuQnY';
+const LINKPAYS_API_TOKEN = '9c012e8e24634b3682de4b6d1518e0aa9150de6b';
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-
-// Tumhari APIs
-const TELEGRAM_TOKEN = "8955061385:AAEIjVU00pOrVPA9qlbCy50Fcg4qUXhuQnY";
-const TELEGRAM_API = `https://api.telegram.org/bot${TELEGRAM_TOKEN}`;
-const LINKPAYS_API_KEY = "9c012e8e24634b3682de4b6d1518e0aa9150de6b";
-
-// ⚠️ IMPORTANT: YAHAN APNE BOT KA USERNAME DAALO (bina @ ke) !!!
-const BOT_USERNAME = "TumharaBotUsername"; 
+// Firebase REST API details
+const FIREBASE_PROJECT_ID = "keyverify-96468";
+const FIREBASE_API_KEY = "AIzaSyCx8rxlKOlnlUSX2P7Pnwar1ywIOCzu5xs";
 
 async function sendMessage(chatId, text) {
-  await fetch(`${TELEGRAM_API}/sendMessage`, {
+  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+  await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text: text, parse_mode: 'HTML' })
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: text,
+      parse_mode: 'HTML' // Allow bold, italic styling
+    })
   });
 }
 
+function generateKey() {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let result = 'SIGMA-';
+  for (let i = 0; i < 10; i++) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
+
 exports.handler = async function(event, context) {
-  // Telegram sirf POST request bhejta hai
+  // Only handle POST requests from Webhook
   if (event.httpMethod !== 'POST') {
-    return { statusCode: 200, body: 'Bot is running!' };
+    return { statusCode: 405, body: 'Not Allowed' };
   }
 
   try {
     const body = JSON.parse(event.body);
-    if (!body.message || !body.message.text) return { statusCode: 200, body: 'OK' };
 
-    const chatId = body.message.chat.id;
-    const text = body.message.text.trim();
+    // If text message is received
+    if (body.message && body.message.text) {
+      const chatId = body.message.chat.id;
+      const text = body.message.text;
 
-    // Condition 1: Agar user direct link (start) se aaya hai (Linkpays complete karne ke baad)
-    if (text.startsWith('/start ')) {
-      const key = text.split(' ')[1]; // Extract Key
-      
-      const replyText = `🔑 Your Sigma Key:\n\n✨ <code>${key}</code> ✨\n\n📋 Click on the key to copy this key and use it in the app.\n🔒 Keep it safe. Do not share with anyone.\n\n⏰ Please use this key within 10 minutes! After that, it will expire and won't work anymore.`;
-      
-      await sendMessage(chatId, replyText);
-      return { statusCode: 200, body: 'OK' };
-    } 
-    
-    // Condition 2: Agar user Normally "/start" ya "/getkey" bhejta hai
-    else if (text === '/start' || text.toLowerCase() === '/getkey' || text.toLowerCase() === 'key') {
-      
-      // 1. Ek random nayi key generate karo (D4F28X style me)
-      const randomString = Math.random().toString(36).substring(2, 8).toUpperCase();
-      const generatedKey = 'C5163' + randomString;
+      if (text === '/start' || text.toLowerCase() === '/getkey') {
+        const newKey = generateKey();
 
-      // 2. Firebase Database me Database Save karo
-      await setDoc(doc(db, "access_tokens", generatedKey), {
-        key: generatedKey,
-        isUsed: false,
-        createdAt: serverTimestamp()
-      });
+        // 1. Save to Firebase using Direct REST API (Super Fast, No Dependencies)
+        const firebaseUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/access_tokens?documentId=${newKey}&key=${FIREBASE_API_KEY}`;
+        
+        await fetch(firebaseUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            fields: {
+              key: { stringValue: newKey },
+              createdAt: { timestampValue: new Date().toISOString() },
+              isUsed: { booleanValue: false }
+            }
+          })
+        });
 
-      // 3. User ko redirect karne ke liye Telegram link banao 
-      // Example: https://t.me/TumharaBotUsername?start=C5163XYZ
-      const destinationLink = `https://t.me/${BOT_USERNAME}?start=${generatedKey}`;
+        // 2. Generate LinkPays short URL
+        // User jab task pura karega toh is URL pe wapas aayega
+        const successUrl = 'https://ais-pre-kkfdnrh5lljd7a7ijmf46z-751326443421.asia-southeast1.run.app/';
+        
+        const linkpaysUrl = `https://linkpays.in/api?api=${LINKPAYS_API_TOKEN}&url=${encodeURIComponent(successUrl)}`;
+        const lpRes = await fetch(linkpaysUrl);
+        const lpData = await lpRes.json();
 
-      // 4. Is link ko LinkPays api se short karao
-      const lpApiUrl = `https://linkpays.in/api?api=${LINKPAYS_API_KEY}&url=${encodeURIComponent(destinationLink)}`;
-      const lpRes = await fetch(lpApiUrl);
-      const lpData = await lpRes.json();
-      
-      // Linkpays success de ya format change kare toh catch karenge
-      const shortLink = lpData.shortenedUrl || lpData.short || "Error shorting link";
+        let shortLink = successUrl;
+        if (lpData.status === 'success') {
+          shortLink = lpData.shortenedUrl;
+        }
 
-      // 5. Short link User ko bhej do
-      const replyText = `<b>Get Your Daily Key Here🔑</b>\n\n👉 <a href="${shortLink}"><b>CLICK HERE TO GET KEY</b></a>\n\n<i>Complete the tasks on the link to view your unique key!</i>`;
-      await sendMessage(chatId, replyText);
+        // 3. Send Telegram Reply to User
+        const replyText = `
+🔑 <b>New Access Key Generated!</b>
 
-      return { statusCode: 200, body: 'OK' };
+✨ <code>${newKey}</code> ✨
+
+<b>How to Unlock:</b>
+1️⃣ Tap the key above to copy it.
+2️⃣ Click this link: <a href="${shortLink}">Unlock App</a>
+3️⃣ Open Link To verification
+4️⃣ Paste your key inside the app!
+
+⏳ <i>Key expires in 24 hours. Do not share it!</i>`;
+
+        await sendMessage(chatId, replyText);
+      }
     }
-    
-    // Agar kuch ajeeb likha user ne
-    else {
-      await sendMessage(chatId, "Bhai invalid command! Nayi key paane ke liye /start ya /getkey likho.");
-      return { statusCode: 200, body: 'OK' };
-    }
 
+    return {
+      statusCode: 200,
+      body: JSON.stringify({ status: "ok" })
+    };
   } catch (error) {
-    console.error('Error in bot:', error);
-    return { statusCode: 500, body: 'Error' };
+    console.error('Error:', error);
+    return {
+      statusCode: 500,
+      body: JSON.stringify({ error: error.message })
+    };
   }
 };

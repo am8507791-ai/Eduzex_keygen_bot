@@ -1,108 +1,79 @@
-// netlify/functions/telegramBot.js
+const fetch = require('node-fetch');
+const { initializeApp } = require('firebase/app');
+const { getFirestore, doc, setDoc } = require('firebase/firestore');
 
-const TELEGRAM_BOT_TOKEN = '8955061385:AAEIjVU00pOrVPA9qlbCy50Fcg4qUXhuQnY';
-const LINKPAYS_API_TOKEN = '9c012e8e24634b3682de4b6d1518e0aa9150de6b';
+// Tumhara Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyCx8rxlKOlnlUSX2P7Pnwar1ywIOCzu5xs",
+  authDomain: "keyverify-96468.firebaseapp.com",
+  projectId: "keyverify-96468",
+  storageBucket: "keyverify-96468.firebasestorage.app",
+  messagingSenderId: "855518023940",
+  appId: "1:855518023940:web:cfefcd34937f37a391c051"
+};
 
-// Firebase REST API details
-const FIREBASE_PROJECT_ID = "keyverify-96468";
-const FIREBASE_API_KEY = "AIzaSyCx8rxlKOlnlUSX2P7Pnwar1ywIOCzu5xs";
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
 
-async function sendMessage(chatId, text) {
-  const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
-  await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text: text,
-      parse_mode: 'HTML' // Allow bold, italic styling
-    })
-  });
-}
-
-function generateKey() {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let result = 'SIGMA-';
-  for (let i = 0; i < 10; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result;
-}
+const TELEGRAM_TOKEN = '8955061385:AAEIjVU00pOrVPA9qlbCy50Fcg4qUXhuQnY';
+const LINKPAYS_API = '9c012e8e24634b3682de4b6d1518e0aa9150de6b';
 
 exports.handler = async function(event, context) {
-  // Only handle POST requests from Webhook
-  if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, body: 'Not Allowed' };
+  // Sirf POST request accept karenge
+  if (event.httpMethod !== "POST") {
+    return { statusCode: 200, body: "Method not allowed" };
   }
 
   try {
     const body = JSON.parse(event.body);
-
-    // If text message is received
-    if (body.message && body.message.text) {
+    
+    // Check agar user ne /start bheja hai
+    if (body.message && body.message.text === '/start') {
       const chatId = body.message.chat.id;
-      const text = body.message.text;
-
-      if (text === '/start' || text.toLowerCase() === '/getkey') {
-        const newKey = generateKey();
-
-        // 1. Save to Firebase using Direct REST API (Super Fast, No Dependencies)
-        const firebaseUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/access_tokens?documentId=${newKey}&key=${FIREBASE_API_KEY}`;
-        
-        await fetch(firebaseUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            fields: {
-              key: { stringValue: newKey },
-              createdAt: { timestampValue: new Date().toISOString() },
-              isUsed: { booleanValue: false }
-            }
-          })
-        });
-
-        // 2. Generate LinkPays short URL
-        // User jab task pura karega toh is URL pe wapas aayega
-        const successUrl = 'https://ais-pre-kkfdnrh5lljd7a7ijmf46z-751326443421.asia-southeast1.run.app/';
-        
-        const linkpaysUrl = `https://linkpays.in/api?api=${LINKPAYS_API_TOKEN}&url=${encodeURIComponent(successUrl)}`;
-        const lpRes = await fetch(linkpaysUrl);
-        const lpData = await lpRes.json();
-
-        let shortLink = successUrl;
-        if (lpData.status === 'success') {
-          shortLink = lpData.shortenedUrl;
-        }
-
-        // 3. Send Telegram Reply to User
-        const replyText = `
-🔑 <b>New Access Key Generated!</b>
-
-✨ <code>${newKey}</code> ✨
-
-<b>How to Unlock:</b>
-1️⃣ Tap the key above to copy it.
-2️⃣ Click this link: <a href="${shortLink}">Unlock App</a>
-3️⃣ Open Link To verification
-4️⃣ Paste your key inside the app!
-
-⏳ <i>Key expires in 24 hours. Do not share it!</i>`;
-
-        await sendMessage(chatId, replyText);
+      
+      // 1. Ek random 10 digit ki Key Generate karo
+      const uniqueKey = 'EDUZEX-' + Math.random().toString(36).substring(2, 12).toUpperCase();
+      
+      // 2. Iss key ko apne Firebase Database (access_tokens) mein save karo
+      const keyRef = doc(db, 'access_tokens', uniqueKey);
+      await setDoc(keyRef, {
+        key: uniqueKey,
+        isUsed: false,
+        createdAt: new Date().toISOString()
+      });
+      
+      // 3. Tumhari App ka Unlock link (jab app publish hogi tab URL change kar lena)
+      const destinationUrl = `https://tumhari-app-link.com?key=${uniqueKey}`;
+      
+      // 4. LinkPays se Shortener link banao
+      const linkPaysUrl = `https://linkpays.in/api?api=${LINKPAYS_API}&url=${encodeURIComponent(destinationUrl)}`;
+      const linkpaysRes = await fetch(linkPaysUrl);
+      const linkpaysData = await linkpaysRes.json();
+      
+      let finalLink = destinationUrl;
+      // Agar LinkPays ne short link diya toh usko use karo
+      if (linkpaysData && linkpaysData.shortenedUrl) {
+        finalLink = linkpaysData.shortenedUrl;
       }
+      
+      // 5. User ko Telegram par message return kar do
+      const text = `🔑 *Your Sigma Key:* \n\n✨ \`${uniqueKey}\` ✨\n\n🚀 Click the link below to verify and unlock the app for 24 hours:\n${finalLink}\n\n🔒 *Keep it safe. Do not share with anyone.*`;
+      
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: text,
+          parse_mode: 'Markdown'
+        })
+      });
     }
-
-    return {
-      statusCode: 200,
-      body: JSON.stringify({ status: "ok" })
-    };
-  } catch (error) {
-    console.error('Error:', error);
-    return {
-      statusCode: 500,
-      body: JSON.stringify({ error: error.message })
-    };
+    
+    return { statusCode: 200, body: "OK" };
+  } catch (err) {
+    console.error(err);
+    return { statusCode: 500, body: err.toString() };
   }
 };

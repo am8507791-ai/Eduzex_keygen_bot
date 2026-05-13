@@ -1,0 +1,7 @@
+{
+  "name": "telegram-key-bot",
+  "version": "1.0.0",
+  "dependencies": {
+    "firebase": "^10.11.0"
+  }
+}

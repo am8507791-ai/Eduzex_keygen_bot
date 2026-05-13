@@ -6,7 +6,7 @@ const LINKPAYS_API_KEY = '9c012e8e24634b3682de4b6d1518e0aa9150de6b';
 
 // 🛑 IMPORTANT: Apna Bot ka username yahan daalo (Bina @ ke)
 // Jaise: 'Eduzex_key_bot'
-const BOT_USERNAME = '@Eduzex_keygen_bot'; 
+const BOT_USERNAME = 'Eduzex_keygen_bot'; 
 
 const firebaseConfig = {
   apiKey: "AIzaSyCx8rxlKOlnlUSX2P7Pnwar1ywIOCzu5xs",

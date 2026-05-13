@@ -1,7 +1,8 @@
 const https = require('https');
 
 const TELEGRAM_TOKEN = process.env.TELEGRAM_TOKEN || "8955061385:AAEIjVU00pOrVPA9qlbCy50Fcg4qUXhuQnY"; 
-const URL_SHORTENER_API_KEY = "56da34c8f4b614d3c0e2a02e6aa4d39f373466bd"; 
+// Updated to Arolinks API Key
+const URL_SHORTENER_API_KEY = "1e31ead171b1c1ca3943f3dcbd85fd50c65a76e7"; 
 const FIREBASE_PROJECT_ID = "keyverify-96468"; 
 const FIREBASE_DATABASE_ID = "(default)";
 
@@ -92,12 +93,13 @@ exports.handler = async function(event, context) {
         console.error("Firebase Error:", dbError);
       }
       
-      // 2. Shorten with vplink.in
+      // 2. Shorten with arolinks.com (Updated from vplink.in)
       const destinationUrl = `https://t.me/Eduzex_keygen_bot?start=${randomKey}`;
       let shortenedUrl = destinationUrl; 
       
       try {
-        const lpUrl = `https://vplink.in/api?api=${URL_SHORTENER_API_KEY}&url=${encodeURIComponent(destinationUrl)}`;
+        // Updated Base URL to Arolinks API
+        const lpUrl = `https://arolinks.com/api?api=${URL_SHORTENER_API_KEY}&url=${encodeURIComponent(destinationUrl)}`;
         const linkRes = await request(lpUrl, { method: 'GET' });
         
         // Handle common URL shortener API response payloads
